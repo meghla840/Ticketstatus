@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Status Counter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#0e1015;
+    --panel:#161923;
+    --panel-2:#1d2130;
+    --border:#282e40;
+    --text:#eef0f6;
+    --muted:#8c93a8;
+    --open:#ff9152;
+    --open-dim: rgba(255,145,82,0.14);
+    --solved:#3ddc84;
+    --solved-dim: rgba(61,220,132,0.14);
+    --accent:#5b8cff;
+    --accent-dim: rgba(91,140,255,0.14);
+  }
+
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ height:100%; }
+
+  body{
+    min-height:100vh;
+    background:
+      radial-gradient(70% 55% at 15% -10%, rgba(91,140,255,0.10), transparent 60%),
+      radial-gradient(60% 50% at 100% 100%, rgba(61,220,132,0.07), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family:'Inter', sans-serif;
+    padding: 48px 20px 80px;
+  }
+
+  .wrap{ max-width: 880px; margin: 0 auto; }
+
+  .eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    letter-spacing:2px;
+    text-transform:uppercase;
+    color: var(--accent);
+    margin-bottom:14px;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .eyebrow .dot{
+    width:6px; height:6px; border-radius:50%;
+    background: var(--accent);
+    display:inline-block;
+  }
+
+  h1{
+    font-family:'Sora', sans-serif;
+    font-weight:700;
+    font-size: clamp(28px, 4.4vw, 38px);
+    line-height:1.2;
+    margin-bottom:12px;
+    letter-spacing:-0.5px;
+  }
+
+  .lede{
+    color: var(--muted);
+    font-size:15px;
+    line-height:1.65;
+    max-width: 560px;
+    margin-bottom: 40px;
+  }
+  .lede code{
+    font-family:'JetBrains Mono', monospace;
+    background: var(--panel-2);
+    border:1px solid var(--border);
+    padding:1px 6px;
+    border-radius:5px;
+    font-size:13px;
+    color: var(--text);
+  }
+
+  /* ---------------- dropzone ---------------- */
+  #dropzone{
+    border: 1.5px dashed var(--border);
+    border-radius: 18px;
+    background: var(--panel);
+    padding: 52px 28px;
+    text-align:center;
+    cursor:pointer;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+  }
+  #dropzone:hover{ border-color: var(--accent); background: var(--panel-2); }
+  #dropzone.drag{ border-color: var(--accent); background: var(--accent-dim); transform: scale(1.005); }
+
+  #dropzone .icon{
+    font-size:34px;
+    margin-bottom:14px;
+    opacity:0.9;
+  }
+  #dropzone .title{
+    font-family:'Sora', sans-serif;
+    font-weight:600;
+    font-size:16px;
+    margin-bottom:6px;
+  }
+  #dropzone .hint{
+    color: var(--muted);
+    font-size:13.5px;
+  }
+  #fileInput{ display:none; }
+
+  .file-chip{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    margin-top:18px;
+    padding:7px 14px;
+    background: var(--panel-2);
+    border:1px solid var(--border);
+    border-radius:999px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:12.5px;
+    color: var(--muted);
+  }
+
+  /* ---------------- states ---------------- */
+  #errorBox{
+    display:none;
+    margin-top:22px;
+    padding:16px 18px;
+    background: rgba(255,90,90,0.09);
+    border:1px solid rgba(255,90,90,0.3);
+    border-radius:12px;
+    color:#ffb3b3;
+    font-size:14px;
+    line-height:1.6;
+  }
+  #errorBox strong{ color:#ff8080; }
+
+  /* ---------------- results ---------------- */
+  #results{ display:none; margin-top:40px; }
+
+  .meta-row{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    margin-bottom: 28px;
+  }
+  .meta-tag{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    color: var(--muted);
+    background: var(--panel);
+    border:1px solid var(--border);
+    padding:6px 12px;
+    border-radius:8px;
+  }
+  .meta-tag b{ color: var(--text); }
+
+  .stat-grid{
+    display:grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap:16px;
+    margin-bottom: 32px;
+  }
+  @media (max-width:640px){ .stat-grid{ grid-template-columns: 1fr; } }
+
+  .stat-card{
+    background: var(--panel);
+    border:1px solid var(--border);
+    border-radius:16px;
+    padding: 22px 20px;
+    position:relative;
+    overflow:hidden;
+  }
+  .stat-card .label{
+    font-size:12.5px;
+    font-weight:600;
+    color: var(--muted);
+    text-transform:uppercase;
+    letter-spacing:1px;
+    margin-bottom:10px;
+  }
+  .stat-card .num{
+    font-family:'JetBrains Mono', monospace;
+    font-size:38px;
+    font-weight:700;
+    line-height:1;
+    margin-bottom:8px;
+  }
+  .stat-card .pct{
+    font-size:12.5px;
+    color: var(--muted);
+  }
+  .stat-card.total{ border-color: var(--border); }
+  .stat-card.open{ border-color: rgba(255,145,82,0.35); background: linear-gradient(160deg, var(--open-dim), var(--panel) 60%); }
+  .stat-card.open .num{ color: var(--open); }
+  .stat-card.solved{ border-color: rgba(61,220,132,0.35); background: linear-gradient(160deg, var(--solved-dim), var(--panel) 60%); }
+  .stat-card.solved .num{ color: var(--solved); }
+
+  .bar-track{
+    height:6px;
+    border-radius:4px;
+    background: var(--panel-2);
+    overflow:hidden;
+    margin-top:12px;
+  }
+  .bar-fill{
+    height:100%;
+    border-radius:4px;
+    transition: width 0.6s ease;
+  }
+  .open .bar-fill{ background: var(--open); }
+  .solved .bar-fill{ background: var(--solved); }
+
+  .section-title{
+    font-family:'Sora', sans-serif;
+    font-weight:600;
+    font-size:14.5px;
+    color: var(--text);
+    margin-bottom:14px;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .section-title .count{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    color: var(--muted);
+    font-weight:500;
+  }
+
+  .other-list{
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    margin-bottom: 34px;
+  }
+  .other-row{
+    display:flex;
+    align-items:center;
+    gap:14px;
+    background: var(--panel);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding: 12px 16px;
+  }
+  .other-row .name{
+    flex:0 0 140px;
+    font-size:13.5px;
+    font-weight:600;
+    color: var(--text);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .other-row .name.empty{ color: var(--muted); font-style:italic; font-weight:500; }
+  .other-row .track{
+    flex:1;
+    height:6px;
+    border-radius:4px;
+    background: var(--panel-2);
+    overflow:hidden;
+  }
+  .other-row .track .fill{
+    height:100%;
+    background: var(--accent);
+    border-radius:4px;
+  }
+  .other-row .n{
+    flex:0 0 auto;
+    font-family:'JetBrains Mono', monospace;
+    font-size:13px;
+    color: var(--muted);
+    min-width:34px;
+    text-align:right;
+  }
+
+  .empty-note{
+    color: var(--muted);
+    font-size:13.5px;
+    padding: 4px 2px 30px;
+  }
+
+  #resetBtn{
+    font-family:'Inter', sans-serif;
+    font-weight:600;
+    font-size:13.5px;
+    color: var(--muted);
+    background: var(--panel);
+    border:1px solid var(--border);
+    padding:10px 18px;
+    border-radius:10px;
+    cursor:pointer;
+    transition: color 0.2s ease, border-color 0.2s ease;
+  }
+  #resetBtn:hover{ color: var(--text); border-color: var(--accent); }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="eyebrow"><span class="dot"></span>status counter</div>
+  <h1>Count Open vs. Solved from any spreadsheet</h1>
+  <p class="lede">Drop in an <code>.xlsx</code>, <code>.xls</code>, or <code>.csv</code> file. This finds the <code>Status</code> column on its own, counts how many rows say <b>Open</b> and how many say <b>Solved</b>, and lists any other values it finds — all in your browser, nothing is uploaded anywhere.</p>
+
+  <div id="dropzone">
+    <div class="icon">📄</div>
+    <div class="title">Drop your file here, or click to browse</div>
+    <div class="hint">.xlsx · .xls · .csv</div>
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+  </div>
+
+  <div id="errorBox"></div>
+
+  <div id="results">
+    <div class="meta-row" id="metaRow"></div>
+
+    <div class="stat-grid">
+      <div class="stat-card total">
+        <div class="label">Total rows</div>
+        <div class="num" id="totalNum">0</div>
+        <div class="pct" id="totalPct">100% of the sheet</div>
+      </div>
+      <div class="stat-card open">
+        <div class="label">Open</div>
+        <div class="num" id="openNum">0</div>
+        <div class="pct" id="openPct">0%</div>
+        <div class="bar-track"><div class="bar-fill" id="openBar" style="width:0%"></div></div>
+      </div>
+      <div class="stat-card solved">
+        <div class="label">Solved</div>
+        <div class="num" id="solvedNum">0</div>
+        <div class="pct" id="solvedPct">0%</div>
+        <div class="bar-track"><div class="bar-fill" id="solvedBar" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <div class="section-title">Other values found <span class="count" id="otherCount"></span></div>
+    <div class="other-list" id="otherList"></div>
+
+    <button id="resetBtn">Check another file</button>
+  </div>
+</div>
+
+<script>
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('fileInput');
+  const errorBox = document.getElementById('errorBox');
+  const results = document.getElementById('results');
+  const resetBtn = document.getElementById('resetBtn');
+
+  dropzone.addEventListener('click', ()=> fileInput.click());
+
+  ['dragenter','dragover'].forEach(evt=>{
+    dropzone.addEventListener(evt, (e)=>{ e.preventDefault(); dropzone.classList.add('drag'); });
+  });
+  ['dragleave','drop'].forEach(evt=>{
+    dropzone.addEventListener(evt, (e)=>{ e.preventDefault(); dropzone.classList.remove('drag'); });
+  });
+  dropzone.addEventListener('drop', (e)=>{
+    const file = e.dataTransfer.files[0];
+    if(file) handleFile(file);
+  });
+  fileInput.addEventListener('change', (e)=>{
+    const file = e.target.files[0];
+    if(file) handleFile(file);
+  });
+
+  resetBtn.addEventListener('click', ()=>{
+    results.style.display = 'none';
+    errorBox.style.display = 'none';
+    fileInput.value = '';
+  });
+
+  function showError(msg){
+    errorBox.innerHTML = msg;
+    errorBox.style.display = 'block';
+    results.style.display = 'none';
+  }
+
+  function handleFile(file){
+    errorBox.style.display = 'none';
+    const reader = new FileReader();
+    reader.onload = (e)=>{
+      try{
+        const data = new Uint8Array(e.target.result);
+        const workbook = XLSX.read(data, { type:'array' });
+        const sheetName = workbook.SheetNames[0];
+        const sheet = workbook.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header:1, defval:'' });
+
+        if(!rows.length){
+          showError('This file looks empty — there are no rows to read.');
+          return;
+        }
+
+        const headerRow = rows[0].map(h => String(h).trim());
+        let statusColIndex = headerRow.findIndex(h => h.toLowerCase() === 'status');
+        if(statusColIndex === -1){
+          statusColIndex = headerRow.findIndex(h => h.toLowerCase().includes('status'));
+        }
+
+        if(statusColIndex === -1){
+          showError(`<strong>No "Status" column found.</strong><br>Columns in this sheet: ${headerRow.filter(Boolean).map(h=>`<code style="font-family:'JetBrains Mono',monospace;background:rgba(255,255,255,0.06);padding:1px 6px;border-radius:5px;">${escapeHtml(h)}</code>`).join(' ') || '(none detected)'}`);
+          return;
+        }
+
+        const dataRows = rows.slice(1).filter(r => r.some(cell => String(cell).trim() !== ''));
+        let openCount = 0, solvedCount = 0;
+        const others = new Map();
+
+        dataRows.forEach(r=>{
+          const raw = r[statusColIndex] !== undefined ? String(r[statusColIndex]).trim() : '';
+          const norm = raw.toLowerCase();
+          if(norm === 'open'){ openCount++; }
+          else if(norm === 'solved'){ solvedCount++; }
+          else{
+            const key = raw === '' ? '(empty)' : raw;
+            others.set(key, (others.get(key) || 0) + 1);
+          }
+        });
+
+        renderResults({
+          fileName: file.name,
+          sheetName,
+          columnName: headerRow[statusColIndex],
+          total: dataRows.length,
+          openCount,
+          solvedCount,
+          others
+        });
+
+      } catch(err){
+        showError('Could not read this file. Please make sure it\'s a valid .xlsx, .xls, or .csv file.');
+      }
+    };
+    reader.onerror = ()=> showError('Something went wrong while reading the file. Please try again.');
+    reader.readAsArrayBuffer(file);
+  }
+
+  function escapeHtml(str){
+    return str.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+
+  function renderResults(d){
+    document.getElementById('metaRow').innerHTML = `
+      <span class="meta-tag">file · <b>${escapeHtml(d.fileName)}</b></span>
+      <span class="meta-tag">sheet · <b>${escapeHtml(d.sheetName)}</b></span>
+      <span class="meta-tag">column matched · <b>${escapeHtml(d.columnName)}</b></span>
+    `;
+
+    document.getElementById('totalNum').textContent = d.total;
+    document.getElementById('totalPct').textContent = `${d.total} row${d.total===1?'':'s'} checked`;
+
+    const openPct = d.total ? Math.round((d.openCount/d.total)*100) : 0;
+    const solvedPct = d.total ? Math.round((d.solvedCount/d.total)*100) : 0;
+
+    document.getElementById('openNum').textContent = d.openCount;
+    document.getElementById('openPct').textContent = openPct + '% of rows';
+    document.getElementById('openBar').style.width = openPct + '%';
+
+    document.getElementById('solvedNum').textContent = d.solvedCount;
+    document.getElementById('solvedPct').textContent = solvedPct + '% of rows';
+    document.getElementById('solvedBar').style.width = solvedPct + '%';
+
+    const otherList = document.getElementById('otherList');
+    otherList.innerHTML = '';
+    const otherCountEl = document.getElementById('otherCount');
+
+    if(d.others.size === 0){
+      otherCountEl.textContent = '';
+      otherList.innerHTML = '<div class="empty-note">No other status values — just Open and Solved.</div>';
+    } else {
+      otherCountEl.textContent = `(${d.others.size} distinct)`;
+      const maxCount = Math.max(...d.others.values());
+      const sorted = [...d.others.entries()].sort((a,b)=> b[1]-a[1]);
+      sorted.forEach(([label, count])=>{
+        const row = document.createElement('div');
+        row.className = 'other-row';
+        const isEmpty = label === '(empty)';
+        row.innerHTML = `
+          <span class="name ${isEmpty?'empty':''}">${escapeHtml(label)}</span>
+          <span class="track"><span class="fill" style="width:${(count/maxCount)*100}%"></span></span>
+          <span class="n">${count}</span>
+        `;
+        otherList.appendChild(row);
+      });
+    }
+
+    results.style.display = 'block';
+  }
+</script>
+
+</body>
+</html>
